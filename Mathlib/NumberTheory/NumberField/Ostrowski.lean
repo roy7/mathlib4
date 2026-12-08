@@ -54,19 +54,65 @@ for some `v : HeightOneSpectrum (𝓞 K)`. -/
 open Finset Polynomial in
 /-- An element that is integral over a ring whose image lies in the closed unit ball of a
 non-archimedean absolute value lies in the closed unit ball as well. -/
-lemma IsNonarchimedean.apply_le_one_of_isIntegral {R K : Type*} [CommRing R] [CommRing K]
-    [Nontrivial K] [Algebra R K] {f : AbsoluteValue K ℝ} (hf : IsNonarchimedean f)
-    (hR : ∀ r, f (algebraMap R K r) ≤ 1) {x : K} (hx : IsIntegral R x) : f x ≤ 1 := by
-  obtain ⟨p, hp, hpx⟩ := hx
+lemma IsNonarchimedean.apply_le_one_of_isIntegral {R K S : Type*} [CommRing R] [Ring K]
+    [Algebra R K] [Semiring S] [LinearOrder S] [IsOrderedRing S] {f : AbsoluteValue K S}
+    (hf : IsNonarchimedean f) (hR : ∀ r, f (algebraMap R K r) ≤ 1)
+    {x : K} (hx : IsIntegral R x) : f x ≤ 1 := by
   by_contra! h
-  suffices f (∑ i ∈ range (p.natDegree + 1), (algebraMap R K) (p.coeff i) * x ^ i) =
-      f ((algebraMap R K) (p.coeff p.natDegree) * x ^ p.natDegree) by
-    refine (pow_pos (one_pos.trans h) p.natDegree).ne ?_
-    simpa [← eval₂_eq_sum_range, hpx, hp.coeff_natDegree] using this
-  refine hf.apply_sum_eq_of_lt (fun i ↦ algebraMap R K (p.coeff i) * x ^ i) (map_neg_eq_map f)
-    (self_mem_range_succ p.natDegree) fun j hj hjn ↦ ?_
-  simp only [map_mul, map_pow, hp.coeff_natDegree, map_one, one_mul]
-  exact (mul_le_of_le_one_left (by positivity) (hR _)).trans_lt (pow_lt_pow_right₀ h (by grind))
+  have hf1 : f 1 ≤ 1 := by simpa using hR 1
+  have hfm1 : f (-1) ≤ 1 := by
+    by_contra! hm
+    have hle : f (-1) ≤ f (-1) * f (-1) := by
+      simpa using mul_le_mul_of_nonneg_right hm.le (f.nonneg (-1))
+    rw [← map_mul, neg_mul_neg, one_mul] at hle
+    exact hm.not_ge (hle.trans hf1)
+  have hfneg : ∀ a : K, f (-a) = f a := by
+    suffices ∀ a : K, f (-a) ≤ f a from fun a ↦ (this a).antisymm (by simpa using this (-a))
+    intro a
+    calc f (-a) = f (-1 * a) := by rw [neg_one_mul]
+      _ = f (-1) * f a := map_mul f _ _
+      _ ≤ 1 * f a := mul_le_mul_of_nonneg_right hfm1 (f.nonneg a)
+      _ = f a := one_mul _
+  obtain ⟨p, hp, hpx⟩ := hx
+  set d := p.natDegree
+  rcases Nat.eq_zero_or_pos d with hd0 | hd
+  · have hp1 : p = 1 := Polynomial.eq_one_of_monic_natDegree_zero hp hd0
+    rw [hp1, eval₂_one] at hpx
+    have hx0 : x = 0 := by rw [← one_mul x, hpx, zero_mul]
+    rw [hx0, map_zero] at h
+    exact h.not_ge zero_le_one
+  · let y : ℕ → K := fun k ↦ ∑ i ∈ range (k + 1), algebraMap R K (p.coeff (d - k + i)) * x ^ i
+    have hy_step : ∀ k < d, y (k + 1) = y k * x + algebraMap R K (p.coeff (d - (k + 1))) := by
+      intro k hk
+      dsimp only [y]
+      rw [sum_range_succ', sum_mul]
+      simp only [pow_zero, mul_one, add_zero]
+      congr 1
+      refine sum_congr rfl fun i _ ↦ ?_
+      rw [mul_assoc, ← pow_succ]
+      have : d - k + i = d - (k + 1) + (i + 1) := by omega
+      rw [this]
+    have hy_gt : ∀ k, 1 ≤ k → k ≤ d → 1 < f (y k) := by
+      intro k hk1 hkd
+      induction k, hk1 using Nat.le_induction with
+      | base =>
+        rw [hy_step 0 hd]
+        have hy0 : y 0 = 1 := by simp [y, d, hp.coeff_natDegree]
+        rw [hy0, one_mul, hf.add_eq_left_of_lt hfneg ((hR _).trans_lt h)]
+        exact h
+      | succ k hk1 ih =>
+        have hlt : 1 < f (y k) := ih (Nat.le_of_succ_le hkd)
+        rw [hy_step k hkd]
+        have hmul : 1 < f (y k * x) := by
+          rw [map_mul]
+          exact hlt.trans_le (by simpa using mul_le_mul_of_nonneg_left h.le (f.nonneg (y k)))
+        rw [hf.add_eq_left_of_lt hfneg ((hR _).trans_lt hmul)]
+        exact hmul
+    have hyd : y d = 0 := by
+      simpa [y, d, ← eval₂_eq_sum_range] using hpx
+    have h0 := hy_gt d hd le_rfl
+    rw [hyd, map_zero] at h0
+    exact h0.not_ge zero_le_one
 
 variable {K : Type*} [Field K]
 variable {f : AbsoluteValue K ℝ} (hfna : IsNonarchimedean f) (hf_nontriv : f.IsNontrivial)
